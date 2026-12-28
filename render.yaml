@@ -14,8 +14,6 @@ services:
       - key: PUBLIC_MODE
         value: "1"
       - key: AI_REQUIRED
-        value: "1"
-      - key: OPENAI_API_KEY
-        sync: false
+        value: "0"
       - key: OPERATOR_KEY
         generateValue: true
