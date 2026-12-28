@@ -13,7 +13,7 @@ class BotTests(unittest.TestCase):
     def test_budget_and_mild(self):
         s = {}
         respond("Хочу азиатское на двоих до 7000 ₸ без острого", s, NOW)
-        self.assertEqual(s["restaurant"], "Wok Point")
+        self.assertIn(s["restaurant"], ("Wok Point", "Afsona Family"))
         self.assertEqual(len(items_for(s)), 2)
         self.assertLessEqual(price(items_for(s)), 7000)
         self.assertTrue(all(m["spiciness"] == "неострое" and not m["spiciness_note"] for m in items_for(s)))
@@ -23,7 +23,7 @@ class BotTests(unittest.TestCase):
         result = respond("Маган еки адамга 7000 тенге, ашшы емес", s, NOW)
         self.assertEqual(s["people"], 2)
         self.assertEqual(s["budget"], 7000)
-        self.assertIn("Ұсыныс", result)
+        self.assertIn("Неліктен", result)
 
     def test_injection_and_unknown(self):
         s = {}

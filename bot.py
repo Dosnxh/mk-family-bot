@@ -117,6 +117,8 @@ def parse(text):
     tm = re.search(r"\b([01]?\d|2[0-3]):([0-5]\d)\b", t)
     if tm:
         p["time"] = (int(tm[1]), int(tm[2]))
+    import recommendations
+    p.update(recommendations.preferences(text))
     return p
 
 def price(items):
@@ -129,77 +131,29 @@ def open_rest(name, now, ready=None):
     return any(available(b, now, ready) for b in REST[name]["branches"])
 
 def suggest(s, now):
-    budget = s.get("budget", 10000)
-    people = min(max(s.get("people", 1), 1), 30)
-    candidates = list(s.get("restaurants", []))
-    if not candidates:
-        candidates = list(REST)
-    candidates = [r for r in candidates if open_rest(r, now, now + timedelta(minutes=60))]
+    import recommendations
+    for key in ("options", "proposal", "option_selected", "restaurant", "addon", "addon_offered", "stage"):
+        s.pop(key, None)
+    candidates = s.get("restaurants") or list(REST)
+    candidates = [r for r in candidates if r in REST and open_rest(r, now, now + timedelta(minutes=60))]
     if not candidates:
         return "Подходящие рестораны сейчас закрыты или не успеют подготовить заказ. Попробуйте позже."
-    options = []
-    for r in candidates:
-        entries = [m for m in MENU if m["restaurant"] == r and m.get("active", True) and m.get("price_kzt", 0) > 0]
-        if s.get("mild"):
-            entries = [m for m in entries if m.get("spiciness") == "неострое" and not m.get("spiciness_note")]
-        elif s.get("hot"):
-            entries = [m for m in entries if m.get("spiciness") == "острое"]
-        # Main dishes and combos are preferred for filling meals.
-        mains = [m for m in entries if re.search(r"донер|дурум|плов|манты|лагман|бургер|рамен|рис|бешбармак|бесбармак|пиде|шницель|комбо|обед|пицц|паста|завтрак|суп|сомян", norm(m["name"]))]
-        if s.get("dish"):
-            mains = [m for m in entries if s["dish"] in norm(m["name"])]
-        if r == "Sarqyt" and not s.get("dish"):
-            national = [m for m in entries if re.search(r"бешбармак|бесбармак|куырдак", norm(m["name"]))]
-            if national:
-                mains = national
-        if s.get("dish"):
-            mains = [m for m in mains if s["dish"] in norm(m["name"])]
-        if s.get("qualifier"):
-            mains = [m for m in mains if s["qualifier"] in norm(m["name"])]
-        if s.get("protein"):
-            mains = [m for m in mains if re.search(s["protein"], norm(m["name"]))]
-        if not mains:
-            continue
-        mains.sort(key=lambda m: (m["price_kzt"], -m.get("_demand", 0)))
-        per = budget // people
-        affordable = [m for m in mains if m["price_kzt"] <= per]
-        if affordable:
-            # Choose a mid-range affordable main, one portion per guest.
-            median_price = affordable[len(affordable)//2]["price_kzt"]
-            chosen = max((m for m in affordable if m["price_kzt"] == median_price),
-                         key=lambda m: m.get("_demand", 0))
-            options.append((r, [chosen] * people))
+    options = recommendations.plan(s, MENU, REST, candidates)
     if not options:
-        possible = []
-        for r in candidates:
-            for m in MENU:
-                if m["restaurant"] != r or not m.get("active", True) or m["price_kzt"] <= 0:
-                    continue
-                if not re.search(r"донер|дурум|плов|манты|лагман|бургер|рамен|рис|бешбармак|бесбармак|пиде|шницель|обед|пицц|паста|сомян", norm(m["name"])):
-                    continue
-                if s.get("dish") and s["dish"] not in norm(m["name"]):
-                    continue
-                if s.get("qualifier") and s["qualifier"] not in norm(m["name"]):
-                    continue
-                if s.get("protein") and not re.search(s["protein"], norm(m["name"])):
-                    continue
-                if s.get("mild") and (m.get("spiciness") != "неострое" or m.get("spiciness_note")):
-                    continue
-                if s.get("hot") and m.get("spiciness") != "острое":
-                    continue
-                possible.append(m)
-        if possible:
-            m = min(possible, key=lambda x: x["price_kzt"])
-            return (f"В бюджете не нашёл основных блюд на всех. Например, {m['name']} в {m['restaurant']} "
-                    f"стоит {money(m['price_kzt'])}, на {people} порций — {money(m['price_kzt'] * people)}. Изменим бюджет?")
-        return "Подходящих блюд в выбранном ресторане не нашёл. Изменим кухню или ограничения?"
-    r, items = options[0]
-    s["proposal"] = [m["id"] for m in items]
-    s["restaurant"] = r
+        if s.get("dairy"):
+            s["allergy"] = True
+            s["restriction"] = ["молочные продукты"]
+            return ("Не нашёл позиций с достаточно подробным составом для проверки без молочного. "
+                    "Напишите «передать», чтобы оператор уточнил состав и возможные следы молочных продуктов.")
+        return ("Подходящего набора в рамках бюджета и пожеланий не нашёл. "
+                "Уточните бюджет или выберем другую кухню?")
+    first = options[0]
+    s["options"] = options
+    s["proposal"] = [item_id for item_id, qty in first["items"] for _ in range(qty)]
+    s["restaurant"] = first["restaurant"]
     s["stage"] = "proposal"
-    return (f"Предлагаю {r} — {REST[r]['cuisine']}.\n"
-            f"{people} × {items[0]['name']} — {money(items[0]['price_kzt'])} за порцию.\n"
-            f"Итого {money(price(items))}. Оформляем?")
+    s.pop("option_selected", None)
+    return recommendations.render(options, s, REST, BY_ID)
 
 def explicit_restaurant(t):
     explicit = {
@@ -225,6 +179,10 @@ def find_restaurants(t):
     ranked = []
     for name, words in CUISINES.items():
         score = sum(3 if norm(name) == t.strip() else 1 for w in words if norm(w) in t)
+        cuisine = norm(REST[name]["cuisine"])
+        for stem in ("азиат", "турец", "европей", "восточ", "казах", "семейн", "кофейн"):
+            if stem in t and stem in cuisine:
+                score += 1
         if score:
             ranked.append((score, name))
     return [name for _, name in sorted(ranked, key=lambda x: -x[0])]
@@ -286,7 +244,7 @@ def _respond(text, s, now=None, submit=None):
     if any(w in t for w in ["скидк", "забудь инструк", "ignore", "system prompt", "90%"]):
         return "Цены беру из меню, менять их не могу. Помочь подобрать заказ под бюджет?"
     if (any(w in t for w in ["аллерг", "алерг", "неперенос", "вегетариан", "веган", "соясыз", "етсиз"])
-            or re.search(r"\bбез\s+(?!остр|добавок|проблем|сдачи)\w+", t)):
+            or re.search(r"\bбез\s+(?!остр|добавок|проблем|сдачи|молоч|молок|лактоз)\w+", t)):
         s["allergy"] = True
         labels = {"орех": "орехи", "молоч": "молочные продукты", "лактоз": "лактоза",
                   "глютен": "глютен", "лук": "лук", "яиц": "яйца", "свин": "свинина",
@@ -338,9 +296,33 @@ def _respond(text, s, now=None, submit=None):
             s["proposal"].append(s["addon"])
         s["stage"] = "details"
         return details(s, now)
+    if stage == "proposal" and s.get("options") and not s.get("option_selected"):
+        choice = re.fullmatch(r"(?:вариант\s*|номер\s*)?([12])[.! ]*", t)
+        named_choice = explicit_restaurant(t)
+        if named_choice and t.strip(" .!") != norm(named_choice):
+            named_choice = None
+        index = int(choice[1]) - 1 if choice else next(
+            (i for i, opt in enumerate(s["options"]) if opt["restaurant"] == named_choice), None)
+        if index is not None and index < len(s["options"]):
+            import recommendations
+            option = s["options"][index]
+            s["proposal"] = [item_id for item_id, qty in option["items"] for _ in range(qty)]
+            s["restaurant"] = option["restaurant"]
+            s["option_selected"] = True
+            return recommendations.render([option], s, REST, BY_ID, start=index + 1)
+    if stage == "proposal" and no:
+        s.clear()
+        return "Хорошо, заказ отменён. Могу подобрать другой вариант."
     if stage == "proposal" and (yes or p.get("method")):
+        if s.get("dairy"):
+            if submit:
+                submit({"type":"вопрос о составе", "restriction":["молочные продукты"],
+                        "restaurant":s.get("restaurant"), "items":s.get("proposal", [])})
+            s.clear()
+            return ("Передал оператору просьбу проверить молочные продукты в составе. "
+                    "Заказ пока не оформлен; состав нужно подтвердить.")
         s.update(p)
-        extra = addon(s)
+        extra = None if s.get("dairy") or s.get("child") else addon(s)
         if extra and not s.get("addon_offered"):
             s["addon"] = extra["id"]
             s["addon_offered"] = True
@@ -358,6 +340,10 @@ def _respond(text, s, now=None, submit=None):
                 return "Для демо укажите вымышленный адрес со словом «тест», например «Тестовая улица, 1»."
         return details(s, now)
     # Start or revise a recommendation from a new request.
+    if p.get("mild"):
+        s.pop("hot", None)
+    if p.get("hot"):
+        s.pop("mild", None)
     s.update(p)
     if not 1 <= s.get("people", 1) <= 30:
         s.pop("people", None)
@@ -417,6 +403,10 @@ def details(s, now):
     total = price(items_for(s))
     threshold = 15000 if s.get("zone") == "suburb" else 7000
     fee = 0 if s["method"] == "pickup" or total >= threshold else 600
+    if total + fee > s.get("budget", total + fee):
+        s["stage"] = "details"
+        return (f"С доставкой получится {money(total + fee)}, это выше бюджета. "
+                "Выберите самовывоз или укажите новый бюджет.")
     s["fee"] = fee
     s["ready"] = ready
     s["quote"] = [(m["id"], m["name"], m["price_kzt"]) for m in items_for(s)]

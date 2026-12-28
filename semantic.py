@@ -4,7 +4,7 @@ import os
 import re
 import urllib.error
 import urllib.request
-from bot import MENU, BY_ID, REST, now_local, open_rest, price, respond, details, parse, dish_request, explicit_restaurant, norm
+from bot import MENU, BY_ID, REST, now_local, open_rest, price, respond, details, parse, dish_request, explicit_restaurant, find_restaurants, norm
 from datetime import timedelta
 import services
 
@@ -212,22 +212,44 @@ def apply_intent(intent, message, state, now, submit):
         return "Не удалось подтвердить запрошенный ингредиент по названиям меню."
     if price(selected) > budget:
         return "Подбор превышает бюджет. Уточните бюджет или выберем другое блюдо."
+    import recommendations
+    from collections import Counter
+    prefs = recommendations.preferences(message)
+    if state.get("dairy"):
+        prefs["dairy"] = True
+    if (prefs.get("child") or prefs.get("mood")) and any(
+            recommendations.item_score(m, prefs) is None for m in selected):
+        return "Не удалось подтвердить соответствие блюд пожеланиям. Уточните запрос."
+    if prefs.get("dairy") and any(recommendations.item_score(m, {"dairy": True}) is None for m in selected):
+        return "Не удалось подтвердить состав без молочного. Попросите оператора проверить ингредиенты."
+    if prefs.get("mild") and any(m["spiciness"] != "неострое" or m.get("spiciness_note") for m in selected):
+        return "Не удалось подтвердить неострый вариант. Уточните пожелания."
     state.clear()
     state.update({"lang":lang,"budget":budget,"people":people,"restaurant":restaurant,
                   "proposal":[m["id"] for m in selected],"stage":"proposal",
-                  "mild":spice == "mild"})
-    counts = {}
-    for item in selected:
-        counts[item["id"]] = counts.get(item["id"], 0) + 1
-    lines = "\n".join(f"{qty} × {BY_ID[i]['name']} — {BY_ID[i]['price_kzt'] * qty:,} ₸".replace(",", " ")
-                      for i, qty in counts.items())
-    total = f"{price(selected):,}".replace(",", " ")
-    if lang == "kk":
-        return f"Ұсынысым — {restaurant}.\n{lines}\nБарлығы {total} ₸. Тапсырыс береміз бе?"
-    return f"Предлагаю {restaurant} — {REST[restaurant]['cuisine']}.\n{lines}\nИтого {total} ₸. Оформляем?"
+                  "mild":spice == "mild", "hot":spice == "hot", **prefs})
+    if explicit.get("protein"):
+        state["protein"] = explicit["protein"]
+    if requested_dish:
+        state["dish"] = requested_dish
+    counts = Counter(m["id"] for m in selected)
+    option = {"restaurant":restaurant, "items":list(counts.items()), "total":price(selected)}
+    state["options"] = [option]
+    candidates = find_restaurants(norm(message))
+    if candidates and not named and restaurant in candidates:
+        state["restaurants"] = candidates
+        alternatives = [r for r in candidates if r != restaurant and open_rest(r, now, now + timedelta(minutes=60))]
+        if alternatives:
+            extra = recommendations.plan(state, MENU, REST, alternatives)
+            if extra:
+                state["options"].append(extra[0])
+    result = recommendations.render(state["options"], state, REST, BY_ID)
+    return services.localize(result, lang) if lang == "kk" else result
 
 def ai_respond(message, state, submit, canonical=False):
     now = now_local()
+    if state.get("stage") == "proposal" and re.fullmatch(r"(?:вариант\s*|номер\s*)?[12][.! ]*", norm(message)):
+        return respond(message, state, now, submit)
     try:
         intent = extract(message, state, now)
         if canonical:

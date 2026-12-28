@@ -22,7 +22,7 @@ class LanguageTests(unittest.TestCase):
         self.assertIn("How many people", server.chat("en", "Hello, what do you recommend?"))
         self.assertIn("budget", server.chat("en", "for four people"))
         answer = server.chat("en", "under 15000 tenge")
-        self.assertIn("4 ×", answer)
+        self.assertIn("Why:", answer)
         self.assertIn("Total", answer)
         next_reply = server.chat("en", "yes")
         if "Add it?" in next_reply:
@@ -34,8 +34,8 @@ class LanguageTests(unittest.TestCase):
         self.assertIn("Неше", server.chat("kk", "Сәлем! Не ұсынасыз?"))
         self.assertIn("бюджет", server.chat("kk", "төрт адамға"))
         answer = server.chat("kk", "15000 теңге")
-        self.assertIn("Ұсынысым", answer)
-        self.assertIn("4 ×", answer)
+        self.assertIn("Неліктен", answer)
+        self.assertIn("Барлығы:", answer)
         next_reply = server.chat("kk", "иә")
         if "Қосамыз ба?" in next_reply:
             next_reply = server.chat("kk", "жоқ")

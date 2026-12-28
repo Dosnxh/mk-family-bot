@@ -40,6 +40,9 @@ def detect(text, previous=None):
 
 
 EN_WORDS = {
+    "dairy free": "без молочного", "without dairy": "без молочного",
+    "for children": "для детей", "for kids": "для детей", "light meal": "легкое",
+    "comfort food": "уютное", "hearty": "сытное", "snack": "перекус", "option": "вариант",
     "in the city": "по городу", "outside the city": "за город",
     "test street": "Тестовая улица", "test": "тест",
     "gluten free": "без глютена", "nut free": "без орехов", "no nuts": "без орехов",
@@ -92,6 +95,7 @@ def _to_russian(text, lang):
     if lang == "kk":
         t = fold(text)
         aliases = {
+            "сутсиз": "без молочного", "балаларга": "для детей", "женил": "легкое",
             "кала ишинде": "по городу", "кала сыртына": "за город",
             "азиялык асхана": "азиатская кухня", "тапсырыс мертебеси": "статус заказа",
             "жеткизу канша турады": "стоимость доставки", "жеткизу канша": "стоимость доставки",
@@ -180,6 +184,10 @@ MESSAGES["Здравствуйте! С удовольствием помогу �
     "Hello! I'd be happy to help. How many people is it for, and what is your budget?",
 )
 MESSAGES.update({
+    "Подходящего набора в рамках бюджета и пожеланий не нашёл. Уточните бюджет или выберем другую кухню?": ("Бюджет пен қалауға сай жиынтық табылмады. Бюджетті нақтылаймыз ба, әлде басқа асхана таңдаймыз ба?", "I couldn't find a set within your budget and preferences. Would you like to change the budget or cuisine?"),
+    "Не нашёл позиций с достаточно подробным составом для проверки без молочного. Попросите оператора уточнить состав и возможные следы молочных продуктов.": ("Сүтсіз екенін тексеруге құрамы жеткілікті тағам табылмады. Құрамын және сүт іздерінің бар-жоғын оператордан нақтылаңыз.", "I couldn't find enough ingredient information to check dairy-free options. Ask the operator to verify ingredients and possible traces of dairy."),
+    "Не нашёл позиций с достаточно подробным составом для проверки без молочного. Напишите «передать», чтобы оператор уточнил состав и возможные следы молочных продуктов.": ("Сүтсіз екенін тексеруге құрамы жеткілікті тағам табылмады. Құрамы мен сүт іздерін оператор тексеруі үшін «жолдау» деп жазыңыз.", "I couldn't find enough ingredient information to check dairy-free options. Write “send” to ask the operator to verify ingredients and possible traces of dairy."),
+    "Передал оператору просьбу проверить молочные продукты в составе. Заказ пока не оформлен; состав нужно подтвердить.": ("Сүт өнімдерін тексеру сұрағы операторға жіберілді. Құрам расталғанша тапсырыс рәсімделмейді.", "The dairy check was sent to the operator. The order has not been placed; ingredients need confirmation."),
     "Хорошо. Какой вариант подберём вместо этого?": ("Жақсы. Оның орнына қандай нұсқа таңдайық?", "Sure. What would you like instead?"),
     "Сначала выберем блюда и подтвердим подбор.": ("Алдымен тағамдарды таңдап, растау керек.", "Let's choose and confirm the dishes first."),
     "Уточните, пожалуйста, что вы хотите заказать.": ("Не тапсырыс бергіңіз келетінін нақтылаңыз.", "What would you like to order?"),
@@ -237,6 +245,20 @@ _RU_LAT = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыь
                    ["a","b","v","g","d","e","e","zh","z","i","y","k","l","m","n","o","p","r","s","t","u","f","kh","ts","ch","sh","shch","","y","","e","yu","ya"]))
 _RU_LAT.update(dict(zip("әғқңөұүһі", ["a","gh","q","ng","o","u","u","h","i"])))
 
+CATEGORIES = {
+    "Супы": ("Сорпалар", "Soups"), "Салаты": ("Салаттар", "Salads"),
+    "Детское меню": ("Балалар мәзірі", "Children's menu"), "Комбо": ("Жиынтық", "Combo meals"),
+    "Боулы": ("Боулдар", "Bowls"), "Основные блюда": ("Негізгі тағамдар", "Main dishes"),
+    "Горячие блюда": ("Ыстық тағамдар", "Hot dishes"), "Роллы": ("Роллдар", "Rolls"),
+    "Блюда на мангале": ("Мангал тағамдары", "Grilled dishes"), "Мангал": ("Мангал", "Grill"),
+    "Пицца": ("Пицца", "Pizza"), "Паста": ("Паста", "Pasta"), "Кебабы": ("Кебабтар", "Kebabs"),
+    "Бургеры и сэндвичи": ("Бургерлер мен сэндвичтер", "Burgers and sandwiches"),
+    "Лагманы": ("Лағмандар", "Lagman"), "Завтраки": ("Таңғы ас", "Breakfast"),
+}
+
+def category_text(name, lang):
+    return CATEGORIES[name][0 if lang == "kk" else 1] if name in CATEGORIES else display_food(name, lang)
+
 
 def address_text(text, lang):
     if lang != "en":
@@ -261,10 +283,63 @@ def display_food(name, lang):
         return m[0]  # Preserve unknown official menu names.
     return re.sub(r"\s+", " ", re.sub(r"[А-Яа-яЁё]+", word, name)).strip()
 
+REASON_TEXT = {
+    "Стоимость блюд укладывается в бюджет; доставку рассчитаем при оформлении.": ("Тағам бағасы бюджетке сай; жеткізу құны рәсімдеу кезінде есептеледі.", "The dishes are within budget; delivery is calculated at checkout."),
+    "Для позиций без отметки о числе гостей расчёт — одна единица на человека.": ("Адам саны көрсетілмеген тағамдар үшін әр адамға бір бірліктен есептелді.", "Items without a stated group size are counted as one unit per person."),
+    "В подборе есть запрошенное блюдо.": ("Таңдауда сұралған тағам бар.", "The selection includes the requested dish."),
+    "Позиции отмечены в меню как неострые, без примечаний об остром.": ("Мәзірде тағамдар ащы емес деп белгіленген, ащылық туралы ескерту жоқ.", "The menu marks these items as mild, with no spicy notes."),
+    "Позиции отмечены в меню как острые.": ("Мәзірде тағамдар ащы деп белгіленген.", "The menu marks these items as spicy."),
+    "Выбраны позиции из категорий салатов, супов или боулов.": ("Салат, сорпа немесе боул санатынан таңдалды.", "These items are from the salad, soup or bowl categories."),
+    "Выбраны закуски или позиции для перекуса.": ("Тіскебасарға арналған тағамдар таңдалды.", "These items are listed as snacks or light bites."),
+    "Выбраны позиции для завтрака.": ("Таңғы асқа арналған тағамдар таңдалды.", "These items are listed for breakfast."),
+    "Выбраны основные блюда.": ("Негізгі тағамдар таңдалды.", "These are main dishes."),
+    "Для уютного настроения выбраны знакомые блюда из меню.": ("Жайлы көңіл күйге таныс тағамдар таңдалды.", "Familiar comfort dishes were selected from the menu."),
+    "В базе нет данных об атмосфере, поэтому подбор для свидания основан на меню.": ("Ортаның сипаты туралы дерек жоқ, сондықтан кездесу үшін мәзірге сүйендік.", "The database does not describe the atmosphere, so the date suggestions are based on the menu."),
+    "Позиции находятся в детском меню.": ("Тағамдар балалар мәзірінде бар.", "These items are in the children's menu."),
+    "Для ребёнка выбраны неострые позиции; состав уточните у оператора.": ("Балаға ащы емес тағамдар таңдалды; құрамын оператордан нақтылаңыз.", "Mild items were selected for the child; please check ingredients with the operator."),
+    "В указанном составе молочные продукты не перечислены; полноту состава должен подтвердить оператор.": ("Көрсетілген құрамда сүт өнімдері аталмаған; толық құрамды оператор растауы керек.", "Dairy is not listed in the available ingredients; the operator must confirm the full ingredients."),
+    "Сумма укладывается в бюджет.": ("Сома бюджетке сай.", "The total is within budget."),
+}
+
+def localize_options(text, lang):
+    i = 0 if lang == "kk" else 1
+    lines = []
+    for line in text.splitlines():
+        m = re.fullmatch(r"Вариант (\d+) — (.+?)\.", line)
+        if m:
+            lines.append((f"{m[1]}-нұсқа — " if lang == "kk" else f"Option {m[1]} — ") + m[2] + ".")
+        elif line.startswith("Почему: "):
+            reason = line[len("Почему: "):]
+            reason = re.sub(r"В меню «(.+?)» относится к категории «(.+?)»\.",
+                            lambda m: (f"«{display_food(m[1], lang)}» мәзірде «{category_text(m[2], lang)}» санатында. " if lang == "kk"
+                                       else f"The menu lists “{display_food(m[1], lang)}” under “{category_text(m[2], lang)}”. "), reason)
+            for source, pair in REASON_TEXT.items():
+                reason = reason.replace(source, pair[i])
+            reason = reason.replace("Кухня: ", "Асхана: " if lang == "kk" else "Cuisine: ")
+            for source, pair in CUISINES.items():
+                reason = reason.replace(source, pair[i])
+            lines.append(("Неліктен: " if lang == "kk" else "Why: ") + reason)
+        elif m := re.fullmatch(r"(\d+) × (.+?) — (.+?) за единицу, (.+?)\.", line):
+            dish = display_food(m[2], lang)
+            lines.append(f"{m[1]} × {dish} — {m[3]} " + (
+                f"бірлігі, {m[4]}." if lang == "kk" else f"each, {m[4]}."))
+        elif line.startswith("Итого: "):
+            lines.append(("Барлығы: " if lang == "kk" else "Total: ") + line[len("Итого: "):])
+        elif line == "Оформляем вариант 1? Для второго напишите 2.":
+            lines.append("1-нұсқаға тапсырыс береміз бе? Екіншісі үшін 2 деп жазыңыз." if lang == "kk"
+                         else "Shall we order option 1? Write 2 for the second option.")
+        elif line == "Оформляем?":
+            lines.append("Тапсырыс береміз бе?" if lang == "kk" else "Shall I place the order?")
+        else:
+            lines.append(line)
+    return "\n".join(lines)
+
 
 def localize(text, lang):
     if lang not in ("kk", "en"):
         return text
+    if text.startswith("Вариант "):
+        return localize_options(text, lang)
     i = 0 if lang == "kk" else 1
     if text in MESSAGES:
         return MESSAGES[text][i]
@@ -370,6 +445,11 @@ CUISINE_NAMES = ("Taksim Fast Food", "Wok Point", "Friday", "NAN Cakes&Bakes", "
 
 # Examples are selected from the question before it is translated.
 HINTS = {
+    "choice": (
+        "Напишите «да» для первого варианта или «2» для второго.",
+        "Бірінші нұсқа үшін «иә», екіншісі үшін «2» деп жазыңыз.",
+        "Write “yes” for option 1 or “2” for option 2.",
+    ),
     "group_budget": (
         "Напишите, например, «на 2 человека до 15 000 ₸».",
         "Мысалы, «2 адамға 15 000 ₸ дейін» деп жазыңыз.",
@@ -450,6 +530,8 @@ HINTS = {
 
 def hint_kind(source):
     t = fold(source)
+    if "оформляем вариант 1" in t:
+        return "choice"
     if "бюджет" in t and "на сколько человек" in t:
         return "group_budget"
     if "на сколько человек" in t and any(x in t for x in ("сумм", "бюджет")):
