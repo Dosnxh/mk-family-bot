@@ -77,6 +77,20 @@ class BotTests(unittest.TestCase):
         self.assertEqual(parse("до 7000 2 человека")["budget"], 7000)
         self.assertNotIn("budget", parse("доставка до 19:00"))
 
+    def test_conversational_numbers_and_language(self):
+        for phrase, count in [("на четверых", 4), ("на пятерых", 5), ("нас будет шестеро", 6),
+                              ("на троих", 3), ("на двоих", 2), ("из восьми", 8)]:
+            self.assertEqual(parse(phrase).get("people"), count, phrase)
+        s = {"lang": "kk", "budget": 15000}
+        answer = respond("на четверых", s, NOW)
+        self.assertEqual(s["people"], 4)
+        self.assertEqual(s["lang"], "ru")
+        self.assertNotIn("Ұсынысым", answer)
+        self.assertIn("виртуальный помощник", respond("ты человек?", {}, NOW))
+        s = {}
+        respond("Здравствуйте, что посоветуете до 15000 тенге", s, NOW)
+        self.assertEqual(s["lang"], "ru")
+
     def test_named_restaurant_and_missing_dish(self):
         s = {}
         respond("Пицца из Sarqyt на 2 человека до 12000 ₸", s, NOW)

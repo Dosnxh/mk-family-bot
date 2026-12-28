@@ -1,7 +1,7 @@
 """Restaurant information and operator-confirmed demo table requests."""
 import re
 from datetime import date, timedelta
-from bot import REST, TZ, norm, explicit_restaurant, parse, now_local
+from bot import REST, TZ, norm, explicit_restaurant, parse, now_local, detect_language
 
 def localize(text, lang):
     if lang != "kk":
@@ -145,9 +145,9 @@ def rule_values(message, now):
         values["branch"] = int(m[1])
     return values
 
-def fallback(message, state, now, submit):
+def fallback(message, state, now, submit, lang_override=None):
     t = norm(message)
-    lang = "kk" if re.search(r"устел|ертен|бугин|адамга|бронда", t) else state.get("lang")
+    lang = lang_override or ("kk" if re.search(r"устел|бронда", t) else detect_language(message, state.get("lang")))
     if t in ("отмена", "отменить", "старт", "заново"):
         return None
     if state.get("stage") == "booking_confirm":
@@ -167,7 +167,7 @@ def fallback(message, state, now, submit):
     if "стоимость доставки" in t or "бесплатная доставка" in t:
         return info("delivery")
     if "жеткизу" in t and any(w in t for w in ("канша", "шарт", "багасы", "тегин")):
-        return info("delivery", lang="kk")
+        return info("delivery", lang=lang_override or "kk")
     if "мекенжай" in t or "жумыс уакыты" in t:
-        return info("hours", explicit_restaurant(t), "kk")
+        return info("hours", explicit_restaurant(t), lang_override or "kk")
     return None

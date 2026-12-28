@@ -13,9 +13,10 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import parse_qs
 from xml.sax.saxutils import escape
-from bot import respond, BY_ID, MENU, REST, norm, explicit_restaurant
+from bot import _respond, BY_ID, MENU, REST, norm, explicit_restaurant
 import semantic
 import services
+import languages
 
 ROOT = Path(__file__).parent
 
@@ -272,21 +273,29 @@ def chat(key, message):
             SESSION_LOCKS.pop(expired, None)
         session_lock = SESSION_LOCKS.setdefault(key, threading.RLock())
     with session_lock:
-        reference_answer = booking_reference(message)
+        lang = languages.detect(message, state.get("lang"))
+        canonical = languages.to_russian(message[:1500], lang)
+        # Process one internal language, then render in the guest's language.
+        state["lang"] = "ru"
+        reference_answer = booking_reference(canonical)
         if reference_answer is not None:
-            return reference_answer
+            state["lang"] = lang
+            return languages.with_hint(languages.localize(reference_answer, lang), lang, reference_answer)
         previous = tuple(state.get("proposal", []))
         if semantic.enabled():
             if not reserve_ai_call():
-                return "Дневной лимит AI-запросов исчерпан. Попробуйте завтра или обратитесь к оператору."
-            answer = semantic.ai_respond(message[:1500], state, save_order)
+                state["lang"] = lang
+                answer = languages.localize("Дневной лимит AI-запросов исчерпан. Попробуйте завтра или обратитесь к оператору.", lang)
+                return languages.with_hint(answer, lang, "Дневной лимит AI-запросов исчерпан.")
+            answer = semantic.ai_respond(canonical, state, save_order, canonical=True)
         else:
             now = services.now_local()
-            answer = services.fallback(message[:1500], state, now, save_order)
+            answer = services.fallback(canonical, state, now, save_order, lang_override="ru")
             if answer is None:
-                answer = respond(message[:1500], state, submit=save_order)
+                answer = _respond(canonical, state, submit=save_order)
+        state["lang"] = lang
         record_activity(message[:1500], state, previous, answer)
-        return answer
+        return languages.with_hint(languages.localize(answer, lang), lang, answer)
 
 def allowed_rate(key, limit=120):
     now = int(time.time())

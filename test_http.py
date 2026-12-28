@@ -53,7 +53,7 @@ class HttpTests(unittest.TestCase):
             r = send(sid, m)
             self.assertEqual(r["status"], 200)
             return json.loads(r["body"])["reply"]
-        with patch.object(server, "respond", side_effect=lambda text, state, submit: respond(text, state, now, submit)):
+        with patch.object(server, "_respond", side_effect=lambda text, state, submit: respond(text, state, now, submit)):
             msg("Плов на 2 человека до 12000 ₸")
             msg("да")
             if server.SESSIONS["web:" + server.digest(sid)][1].get("stage") == "addon":

@@ -226,10 +226,12 @@ def apply_intent(intent, message, state, now, submit):
         return f"Ұсынысым — {restaurant}.\n{lines}\nБарлығы {total} ₸. Тапсырыс береміз бе?"
     return f"Предлагаю {restaurant} — {REST[restaurant]['cuisine']}.\n{lines}\nИтого {total} ₸. Оформляем?"
 
-def ai_respond(message, state, submit):
+def ai_respond(message, state, submit, canonical=False):
     now = now_local()
     try:
         intent = extract(message, state, now)
+        if canonical:
+            intent["language"] = "ru"
         return apply_intent(intent, message, state, now, submit)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError):
         # Fail closed. Never invent a menu response when the model is unavailable.
