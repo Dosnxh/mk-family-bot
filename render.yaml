@@ -2,6 +2,7 @@ services:
   - type: web
     name: mk-family-demo
     runtime: python
+    plan: free
     buildCommand: pip install -r requirements.txt && python -m unittest discover -v
     startCommand: python server.py
     healthCheckPath: /health
