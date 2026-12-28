@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MK Family · Демо</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f1eb;color:#22352d;font:16px system-ui}main{max-width:760px;margin:32px auto;padding:20px}header{background:#174c38;color:white;padding:22px;border-radius:18px}h1{margin:0;font-size:28px}small{opacity:.8}#chat{height:48vh;min-height:260px;overflow:auto;padding:16px;background:#e4e9df;border-radius:14px;margin:16px 0}.bubble{white-space:pre-wrap;padding:12px 15px;border-radius:14px;margin:8px 0;max-width:88%;background:white;width:fit-content;overflow-wrap:anywhere}.user{background:#c7ebd0;margin-left:auto}form{display:flex;gap:8px}input{flex:1;min-width:0;padding:12px;border:1px solid #aab8ae;border-radius:10px;font:inherit}button{cursor:pointer;border:0;border-radius:10px;padding:10px 14px;background:#174c38;color:white;font:inherit}.samples{display:flex;gap:6px;flex-wrap:wrap}.samples button{background:#dae4d9;color:#174c38;font-size:13px}details{margin-top:20px}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+<main><header><h1>MK Family</h1><small>Гид по ресторанам · тестовый чат</small></header>
+<p>Используйте вымышленные данные. Оплата имитируется. <small id="mode"></small></p>
+<div id="chat" aria-live="polite"></div>
+<form id="form"><input id="input" placeholder="Напишите сообщение…" autocomplete="off" maxlength="1500" required><button>Отправить</button></form>
+<p class="samples"><button data-msg="Хочу азиатское на двоих до 7000 ₸ без острого">Азиатская кухня</button><button data-msg="Маган еки адамга 7000 тенге, ащы емес">Қазақша</button><button data-msg="Нас 6, хотим казахскую кухню до 50000 ₸">На компанию</button><button data-msg="старт">Сначала</button></p>
+<details><summary>Панель оператора</summary><p>Введите секретный ключ оператора.</p><form id="op"><input id="key" type="password" placeholder="Ключ"><button>Заказы</button><button type="button" id="loadmenu">Меню</button></form><pre id="orders"></pre>
+<form id="editmenu" hidden style="flex-wrap:wrap;gap:8px">
+<select id="menuitem" style="max-width:100%;padding:8px"></select>
+<button type="button" id="newitem">Добавить блюдо</button>
+<select id="menurest" required></select>
+<input id="menuname" placeholder="Название" maxlength="160" required>
+<input id="menucategory" placeholder="Категория" maxlength="100" required>
+<input id="newprice" type="number" min="1" max="10000000" placeholder="Цена ₸" required>
+<select id="spice"><option>неострое</option><option>острое</option></select>
+<input id="spicenote" placeholder="Примечание об остроте" maxlength="400">
+<input id="composition" placeholder="Состав" maxlength="1000">
+<input id="description" placeholder="Описание" maxlength="2000">
+<label><input type="checkbox" id="active"> Доступно</label><button>Сохранить</button></form><p id="menustatus"></p>
+<button id="insights">Статистика спроса</button><pre id="stats"></pre>
+<form id="bookingstatus"><input id="bookingid" type="number" min="1" placeholder="Номер заявки" required><select id="bookingdecision"><option>подтверждено</option><option>отклонено</option><option>отменено</option></select><button>Статус брони</button></form><p id="bookingresult"></p>
+<form id="orderstatus"><input id="orderid" type="number" min="1" placeholder="Номер заказа" required><select id="orderdecision"><option>подтверждено</option><option>готовится</option><option>готово</option><option>выдано</option><option>отклонено</option><option>отменено</option></select><button>Статус заказа</button></form><p id="orderresult"></p></details>
+</main>
+<script>
+const chat=document.querySelector('#chat'), input=document.querySelector('#input');
+const session=crypto.randomUUID ? crypto.randomUUID() : String(Math.random());
+function bubble(t,cls=''){const d=document.createElement('div');d.className='bubble '+cls;d.textContent=t;chat.append(d);chat.scrollTop=chat.scrollHeight}
+let busy=false;
+async function send(t){if(!t.trim()||busy)return;busy=true;bubble(t,'user');input.value='';
+if(location.protocol==='file:'){bubble('Откройте чат через запущенный сервер по адресу http://127.0.0.1:8080.');busy=false;return}
+try{const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session,message:t})});
+if(!r.ok){bubble('Сервер вернул ошибку HTTP '+r.status+'. Проверьте запуск сервера.');return}
+bubble((await r.json()).reply)}catch{bubble('Нет связи с сервером. Проверьте, что server.py запущен.')}finally{busy=false;input.focus()}}
+document.querySelector('#form').onsubmit=e=>{e.preventDefault();send(input.value)};
+document.querySelectorAll('[data-msg]').forEach(b=>b.onclick=()=>send(b.dataset.msg));
+document.querySelector('#op').onsubmit=async e=>{e.preventDefault();const r=await fetch('/orders',{headers:{Authorization:'Bearer '+document.querySelector('#key').value}});document.querySelector('#orders').textContent=r.ok?JSON.stringify(await r.json(),null,2):'Нет доступа'};
+const auth=()=>({Authorization:'Bearer '+document.querySelector('#key').value});
+let menu=[];
+const select=document.querySelector('#menuitem'), edit=document.querySelector('#editmenu'), status=document.querySelector('#menustatus');
+edit.style.display='none';
+const el=id=>document.getElementById(id);
+function fillItem(){const m=menu.find(x=>x.id===select.value)||{};
+el('newprice').value=m.price_kzt||'';el('active').checked=m.active??true;
+el('menurest').value=m.restaurant||el('menurest').options[0]?.value||'';
+for(const [id,key] of Object.entries({menuname:'name',menucategory:'category',spice:'spiciness',spicenote:'spiciness_note',composition:'composition',description:'description'}))el(id).value=m[key]||'';
+if(!m.spiciness)el('spice').value='неострое'}
+select.onchange=fillItem;
+function addOption(parent,value,label){const o=document.createElement('option');o.value=value;o.textContent=label;parent.append(o)}
+function renderMenu(){select.replaceChildren();el('menurest').replaceChildren();for(const r of new Set(menu.map(m=>m.restaurant)))addOption(el('menurest'),r,r);for(const m of menu)addOption(select,m.id,m.id+' · '+m.restaurant+' · '+m.name)}
+document.querySelector('#loadmenu').onclick=async()=>{const r=await fetch('/menu-admin',{headers:auth()});if(!r.ok){status.textContent='Нет доступа';return}menu=await r.json();renderMenu();edit.style.display='flex';fillItem();status.textContent='Меню загружено'};
+el('newitem').onclick=()=>{let o=select.querySelector('option[value=""]');if(!o){o=document.createElement('option');o.value='';o.textContent='Новая позиция';select.prepend(o)}select.value='';fillItem();status.textContent='Новая позиция'};
+edit.onsubmit=async e=>{e.preventDefault();const data={id:select.value||null,restaurant:el('menurest').value,name:el('menuname').value,category:el('menucategory').value,price_kzt:Number(el('newprice').value),active:el('active').checked,spiciness:el('spice').value,spiciness_note:el('spicenote').value,composition:el('composition').value,description:el('description').value};
+const r=await fetch('/menu-record',{method:'POST',headers:{...auth(),'Content-Type':'application/json'},body:JSON.stringify(data)});status.textContent=r.ok?'Изменения сохранены':'Ошибка сохранения';if(r.ok){data.id=(await r.json()).id;const i=menu.findIndex(m=>m.id===data.id);if(i<0)menu.push(data);else menu[i]=data;renderMenu();select.value=data.id;fillItem()}};
+fetch('/health').then(r=>r.json()).then(x=>document.querySelector('#mode').textContent=x.ai_enabled?'Режим AI':'Режим правил');
+document.querySelector('#insights').onclick=async()=>{const r=await fetch('/insights',{headers:auth()});document.querySelector('#stats').textContent=r.ok?JSON.stringify(await r.json(),null,2):'Нет доступа'};
+document.querySelector('#bookingstatus').onsubmit=async e=>{e.preventDefault();const r=await fetch('/booking-status',{method:'POST',headers:{...auth(),'Content-Type':'application/json'},body:JSON.stringify({id:Number(document.querySelector('#bookingid').value),status:document.querySelector('#bookingdecision').value})});document.querySelector('#bookingresult').textContent=r.ok?'Статус обновлён':'Не удалось обновить статус'};
+document.querySelector('#orderstatus').onsubmit=async e=>{e.preventDefault();const r=await fetch('/order-status',{method:'POST',headers:{...auth(),'Content-Type':'application/json'},body:JSON.stringify({id:Number(document.querySelector('#orderid').value),status:document.querySelector('#orderdecision').value})});document.querySelector('#orderresult').textContent=r.ok?'Статус обновлён':'Не удалось обновить статус'};
+bubble('Сәлем! Что хотите поесть? Укажите кухню, число гостей и бюджет.');
+</script></html>

@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: mk-family-demo
+    runtime: python
+    buildCommand: pip install -r requirements.txt && python -m unittest discover -v
+    startCommand: python server.py
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.11
+      - key: HOST
+        value: 0.0.0.0
+      - key: PUBLIC_MODE
+        value: "1"
+      - key: AI_REQUIRED
+        value: "1"
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPERATOR_KEY
+        generateValue: true

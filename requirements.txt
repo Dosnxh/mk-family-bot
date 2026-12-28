@@ -1,0 +1,2 @@
+twilio==9.14.1
+waitress==3.0.2
